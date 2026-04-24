@@ -1,0 +1,2 @@
+invalid env key '1BAD' at 1:10
+exit_status=1

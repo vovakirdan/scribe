@@ -1,0 +1,95 @@
+pragma module;
+
+fn is_env_key_start(cp: uint32) -> bool {
+    return (cp >= 65:uint32 && cp <= 90:uint32) || (cp >= 97:uint32 && cp <= 122:uint32) || cp == 95:uint32;
+}
+
+fn is_env_key_char(cp: uint32) -> bool {
+    return is_env_key_start(cp) || (cp >= 48:uint32 && cp <= 57:uint32);
+}
+
+fn valid_env_key(key: &string) -> bool {
+    if key.__len() == 0:uint {
+        return false;
+    }
+    if !is_env_key_start(key[0]) {
+        return false;
+    }
+    let mut i: int = 1;
+    while i < (key.__len() to int) {
+        if !is_env_key_char(key[i]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn invalid_env_key_diag(raw: &string, key: &string, line: uint, line_offset: uint, base_column: uint) -> ParseDiag {
+    let local_key_column: uint = find_key_column(raw, key);
+    let column: uint = base_column + local_key_column - 1:uint;
+    return parse_error("invalid env key '" + *key + "'", line, column, line_offset + column - 1:uint);
+}
+
+pub fn parse_env(input: &string) -> Erring<EnvDocument, ParseDiag> {
+    let mut cursor: Cursor = cursor_new(input);
+    let lines: string[] = input.split("\n");
+    let mut entries: Entry[] = [];
+    let mut i: int = 0;
+
+    while i < (lines.__len() to int) {
+        let raw_line: string = normalize_line(lines[i]);
+        let content: string = strip_env_comment(&raw_line);
+        let trimmed_start: string = content.trim_start();
+        let line_no: uint = cursor.line;
+
+        if trimmed_start == "" || trimmed_start.starts_with("#") {
+            cursor.offset = advance_offset(cursor.offset, &raw_line);
+            cursor.line = cursor.line + 1:uint;
+            i = i + 1;
+            continue;
+        }
+
+        let start_idx: int = first_non_space_index(&content, 0);
+        let mut assignment_start: int = start_idx;
+        let from_start: string = content[[start_idx..(content.__len() to int)]];
+        if from_start.starts_with("export ") {
+            let after_export: string = from_start[[7..(from_start.__len() to int)]];
+            let after_export_start: int = first_non_space_index(&after_export, 0);
+            assignment_start = start_idx + 7 + after_export_start;
+        }
+        let base_column: uint = (assignment_start + 1) to uint;
+        let effective: string = content[[assignment_start..(content.__len() to int)]];
+        if effective == "" || effective.starts_with("#") {
+            cursor.offset = advance_offset(cursor.offset, &raw_line);
+            cursor.line = cursor.line + 1:uint;
+            i = i + 1;
+            continue;
+        }
+
+        let entry_res = parse_assignment_at(&effective, line_no, cursor.offset, base_column);
+        compare entry_res {
+            Success(entry) => {
+                if !valid_env_key(&entry.key) {
+                    return invalid_env_key_diag(&effective, &entry.key, line_no, cursor.offset, base_column);
+                }
+                let duplicate: int = find_entry_index(&entries, &entry.key);
+                if duplicate >= 0 {
+                    let first_line: uint = entries[duplicate].line;
+                    return duplicate_key_diag(&effective, &entry.key, line_no, cursor.offset, first_line, base_column);
+                }
+                entries.push(entry);
+                0:int;
+            }
+            err => {
+                return err;
+            }
+        };
+
+        cursor.offset = advance_offset(cursor.offset, &raw_line);
+        cursor.line = cursor.line + 1:uint;
+        i = i + 1;
+    }
+
+    return Success(EnvDocument { entries = entries });
+}

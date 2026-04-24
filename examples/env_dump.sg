@@ -1,0 +1,34 @@
+import ../common::format_diag;
+import ../env::{parse_env, env_entry_count};
+import stdlib/fs;
+
+@entrypoint("argv")
+fn main(path: string) -> int {
+    let source_res = fs.read_to_string(path);
+    return compare source_res {
+        Success(text) => {
+            let parsed = parse_env(&text);
+            ret compare parsed {
+                Success(doc) => {
+                    print("env ok");
+                    print("entries=" + (env_entry_count(&doc) to string));
+                    let mut i: int = 0;
+                    while i < (doc.entries.__len() to int) {
+                        let entry = &doc.entries[i];
+                        print(entry.key + "=" + entry.value);
+                        i = i + 1;
+                    }
+                    ret 0;
+                }
+                err => {
+                    print(format_diag(&err));
+                    ret err.code to int;
+                }
+            };
+        }
+        err => {
+            print("fs error: " + err.message);
+            ret err.code to int;
+        }
+    };
+}

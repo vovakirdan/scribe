@@ -1,0 +1,7 @@
+env ok
+entries=4
+HOST=localhost
+QUOTED=a # b
+SEMICOLON=a ; not comment
+ESCAPED=a "quote"
+exit_status=0

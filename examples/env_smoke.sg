@@ -1,0 +1,103 @@
+import ../common::format_diag;
+import ../env::{parse_env, env_entry_count, env_get};
+
+fn fail(msg: string) -> int {
+    print("FAIL: " + msg);
+    return 1;
+}
+
+fn expect_ok(input: &string, entries: uint) -> int {
+    let parsed = parse_env(input);
+    return compare parsed {
+        Success(doc) => {
+            if env_entry_count(&doc) != entries {
+                ret fail("unexpected entries count");
+            }
+            ret 0;
+        }
+        err => {
+            print("unexpected parse error: " + format_diag(&err));
+            ret 1;
+        }
+    };
+}
+
+fn expect_err(input: &string, needle: string, line: uint, column: uint) -> int {
+    let parsed = parse_env(input);
+    return compare parsed {
+        Success(_) => fail("expected parse error");
+        err => {
+            if !err.message.contains(needle) {
+                ret fail("unexpected error message: " + err.message);
+            }
+            if err.line != line {
+                ret fail("unexpected error line");
+            }
+            if err.column != column {
+                ret fail("unexpected error column");
+            }
+            ret 0;
+        }
+    };
+}
+
+fn expect_value(input: &string, key: string, expected: string) -> int {
+    let parsed = parse_env(input);
+    return compare parsed {
+        Success(doc) => {
+            ret compare env_get(&doc, &key) {
+                Some(value) => {
+                    if value != expected {
+                        ret fail("unexpected value for " + key);
+                    }
+                    ret 0;
+                }
+                nothing => {
+                    ret fail("missing value for " + key);
+                }
+            };
+        }
+        err => {
+            print("unexpected parse error: " + format_diag(&err));
+            ret 1;
+        }
+    };
+}
+
+@entrypoint
+fn main() -> int {
+    let ok_input: string =
+        "export HOST=localhost # trailing comment\n" +
+        "QUOTED=\"a # b\" # keep inner hash\n" +
+        "SEMICOLON=a ; not comment\n" +
+        "ESCAPED=\"a \\\"quote\\\"\"\n";
+    if expect_ok(&ok_input, 4:uint) != 0 {
+        return 1;
+    }
+    if expect_value(&ok_input, "HOST", "localhost") != 0 {
+        return 2;
+    }
+    if expect_value(&ok_input, "ESCAPED", "a \"quote\"") != 0 {
+        return 3;
+    }
+
+    let dup_input: string =
+        "HOST=localhost\n" +
+        "  HOST=127.0.0.1\n";
+    if expect_err(&dup_input, "duplicate key", 2:uint, 3:uint) != 0 {
+        return 4;
+    }
+
+    let invalid_key: string = "  export 1BAD=value\n";
+    if expect_err(&invalid_key, "invalid env key", 1:uint, 10:uint) != 0 {
+        return 5;
+    }
+
+    let bad_quote: string = "TOKEN=\"oops\n";
+    if expect_err(&bad_quote, "unterminated double-quoted value", 1:uint, 7:uint) != 0 {
+        return 6;
+    }
+
+    print("env smoke ok");
+    return 0;
+}

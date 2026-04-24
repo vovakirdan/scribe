@@ -1,0 +1,30 @@
+import ../common::format_diag;
+import ../ini::{parse_ini, ini_entry_count};
+import stdlib/fs;
+
+@entrypoint("argv")
+fn main(path: string) -> int {
+    let source_res = fs.read_to_string(path);
+    return compare source_res {
+        Success(text) => {
+            let parsed = parse_ini(&text);
+            ret compare parsed {
+                Success(doc) => {
+                    print("ini ok");
+                    print("globals=" + (doc.globals.__len() to string));
+                    print("sections=" + (doc.sections.__len() to string));
+                    print("entries=" + (ini_entry_count(&doc) to string));
+                    ret 0;
+                }
+                err => {
+                    print(format_diag(&err));
+                    ret err.code to int;
+                }
+            };
+        }
+        err => {
+            print("fs error: " + err.message);
+            ret err.code to int;
+        }
+    };
+}

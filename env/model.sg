@@ -1,0 +1,13 @@
+pragma module;
+
+pub type EnvDocument = {
+    entries: Entry[],
+};
+
+pub fn env_entry_count(doc: &EnvDocument) -> uint {
+    return doc.entries.__len();
+}
+
+pub fn env_get(doc: &EnvDocument, key: &string) -> Option<string> {
+    return entry_value(doc.entries, key);
+}

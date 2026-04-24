@@ -1,0 +1,38 @@
+pragma module;
+
+pub type Entry = {
+    key: string,
+    value: string,
+    line: uint,
+};
+
+pub fn find_entry_index(entries: &Entry[], key: &string) -> int {
+    let mut i: int = 0;
+    while i < (entries.__len() to int) {
+        if entries[i].key == *key {
+            return i;
+        }
+        i = i + 1;
+    }
+    return -1;
+}
+
+pub fn entry_value(entries: &Entry[], key: &string) -> Option<string> {
+    let idx: int = find_entry_index(entries, key);
+    if idx < 0 {
+        return nothing;
+    }
+    return Some(entries[idx].value.__clone());
+}
+
+pub fn append_last_entry_value(entries: &mut Entry[], value: &string) -> bool {
+    if entries.__len() == 0:uint {
+        return false;
+    }
+    let idx: int = (entries.__len() to int) - 1;
+    let key: string = entries[idx].key.__clone();
+    let previous: string = entries[idx].value.__clone();
+    let line: uint = entries[idx].line;
+    entries[idx] = Entry { key = key, value = previous + "\n" + *value, line = line };
+    return true;
+}

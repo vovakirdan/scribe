@@ -1,0 +1,90 @@
+import ./common::format_diag;
+import ./ini::{parse_ini, ini_entry_count};
+import ./env::{parse_env, env_entry_count};
+import stdlib/fs;
+
+fn version() -> string {
+    return "0.1.0";
+}
+
+fn run_ini(path: &string) -> int {
+    let source_res = fs.read_to_string(path.__clone());
+    return compare source_res {
+        Success(text) => {
+            let parsed = parse_ini(&text);
+            ret compare parsed {
+                Success(doc) => {
+                    print("ini ok");
+                    print("globals=" + (doc.globals.__len() to string));
+                    print("sections=" + (doc.sections.__len() to string));
+                    print("entries=" + (ini_entry_count(&doc) to string));
+                    ret 0;
+                }
+                err => {
+                    print(format_diag(&err));
+                    ret err.code to int;
+                }
+            };
+        }
+        err => {
+            print("fs error: " + err.message);
+            ret err.code to int;
+        }
+    };
+}
+
+fn run_env(path: &string) -> int {
+    let source_res = fs.read_to_string(path.__clone());
+    return compare source_res {
+        Success(text) => {
+            let parsed = parse_env(&text);
+            ret compare parsed {
+                Success(doc) => {
+                    print("env ok");
+                    print("entries=" + (env_entry_count(&doc) to string));
+                    let mut i: int = 0;
+                    while i < (doc.entries.__len() to int) {
+                        print(doc.entries[i].key + "=" + doc.entries[i].value);
+                        i = i + 1;
+                    }
+                    ret 0;
+                }
+                err => {
+                    print(format_diag(&err));
+                    ret err.code to int;
+                }
+            };
+        }
+        err => {
+            print("fs error: " + err.message);
+            ret err.code to int;
+        }
+    };
+}
+
+@entrypoint("argv")
+fn main(mode: string = "about", path: string = "") -> int {
+    if mode == "about" || mode == "help" {
+        print("scribe " + version());
+        print("usage: surge run . -- ini <path>");
+        print("usage: surge run . -- env <path>");
+        return 0;
+    }
+    if path == "" {
+        print("missing path");
+        print("usage: surge run . -- ini <path>");
+        print("usage: surge run . -- env <path>");
+        return 64;
+    }
+    if mode == "ini" {
+        return run_ini(&path);
+    }
+    if mode == "env" {
+        return run_env(&path);
+    }
+    print("unknown mode: " + mode);
+    print("scribe " + version());
+    print("usage: surge run . -- ini <path>");
+    print("usage: surge run . -- env <path>");
+    return 64;
+}

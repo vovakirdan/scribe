@@ -1,0 +1,14 @@
+# Surge project manifest
+[package]
+name = "scribe"
+root = "."
+version = "0.1.0"
+
+[run]
+main = "main.sg"
+
+[version]
+version = "0.1.10-dev"
+commit = "24f22a580495"
+message = "build(tooling): unify version metadata and checks"
+built = "2026-03-31T06:50:35Z"

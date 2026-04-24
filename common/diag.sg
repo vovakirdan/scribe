@@ -1,0 +1,35 @@
+pragma module;
+
+const SCRIBE_ERR_PARSE: uint = 1;
+
+pub type ParseDiag = {
+    message: string,
+    code: uint,
+    line: uint,
+    column: uint,
+    offset: uint,
+};
+
+fn make_diag(message: string, code: uint, line: uint, column: uint, offset: uint) -> ParseDiag {
+    return ParseDiag {
+        message = message,
+        code = code,
+        line = line,
+        column = column,
+        offset = offset
+    };
+}
+
+pub fn parse_error(message: string, line: uint, column: uint, offset: uint) -> ParseDiag {
+    return make_diag(message, SCRIBE_ERR_PARSE, line, column, offset);
+}
+
+pub fn format_diag(diag: &ParseDiag) -> string {
+    return diag.message + " at " + (diag.line to string) + ":" + (diag.column to string);
+}
+
+extern<ParseDiag> {
+    pub fn pretty(self: &ParseDiag) -> string {
+        return format_diag(self);
+    }
+}

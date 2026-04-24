@@ -1,0 +1,6 @@
+env ok
+entries=3
+HOST=localhost
+PORT=8080
+MODE=dev
+exit_status=0

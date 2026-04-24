@@ -1,0 +1,102 @@
+pragma module;
+
+pub fn parse_ini(input: &string) -> Erring<IniDocument, ParseDiag> {
+    let mut cursor: Cursor = cursor_new(input);
+    let lines: string[] = input.split("\n");
+    let mut globals: Entry[] = [];
+    let mut sections: IniSection[] = [];
+    let mut seen_sections: Entry[] = [];
+    let mut current_name: string = "";
+    let mut current_entries: Entry[] = [];
+    let mut in_section: bool = false;
+    let mut i: int = 0;
+
+    while i < (lines.__len() to int) {
+        let raw_line: string = normalize_line(lines[i]);
+        let content: string = strip_ini_comment(&raw_line);
+        let content_start: int = first_non_space_index(&content, 0);
+        let trimmed_start: string = content.trim_start();
+        let trimmed: string = content.trim();
+        let line_no: uint = cursor.line;
+
+        if trimmed == "" {
+            cursor.offset = advance_offset(cursor.offset, &raw_line);
+            cursor.line = cursor.line + 1:uint;
+            i = i + 1;
+            continue;
+        }
+
+        if trimmed.starts_with("[") {
+            if !trimmed.ends_with("]") {
+                let column: uint = (content_start + 1) to uint;
+                return parse_error("unterminated section header", line_no, column, cursor.offset + (content_start to uint));
+            }
+            let name_text: string = trimmed[[1..(trimmed.__len() to int) - 1]].trim();
+            if name_text == "" {
+                let column: uint = (content_start + 2) to uint;
+                return parse_error("empty section name", line_no, column, cursor.offset + ((content_start + 1) to uint));
+            }
+            let duplicate_section: int = find_entry_index(&seen_sections, &name_text);
+            if duplicate_section >= 0 {
+                let column: uint = (content_start + 2) to uint;
+                let first_line: uint = seen_sections[duplicate_section].line;
+                return parse_error("duplicate section '" + name_text + "' (first seen at line " + (first_line to string) + ")", line_no, column, cursor.offset + ((content_start + 1) to uint));
+            }
+            if in_section {
+                sections.push(IniSection { name = current_name, entries = current_entries });
+                current_entries = [];
+            }
+            seen_sections.push(Entry { key = name_text.__clone(), value = "", line = line_no });
+            current_name = name_text;
+            in_section = true;
+        } else if content_start > 0 && content.find("=") < 0 {
+            if in_section {
+                if !append_last_entry_value(&mut current_entries, &trimmed) {
+                    let column: uint = (content_start + 1) to uint;
+                    return parse_error("expected key=value assignment", line_no, column, cursor.offset + (content_start to uint));
+                }
+            } else {
+                if !append_last_entry_value(&mut globals, &trimmed) {
+                    let column: uint = (content_start + 1) to uint;
+                    return parse_error("expected key=value assignment", line_no, column, cursor.offset + (content_start to uint));
+                }
+            }
+        } else {
+            let assignment_text: string = content[[content_start..(content.__len() to int)]];
+            let base_column: uint = (content_start + 1) to uint;
+            let entry_res = parse_assignment_at(&assignment_text, line_no, cursor.offset, base_column);
+            compare entry_res {
+                Success(entry) => {
+                    if in_section {
+                        let duplicate: int = find_entry_index(&current_entries, &entry.key);
+                        if duplicate >= 0 {
+                            let first_line: uint = current_entries[duplicate].line;
+                            return duplicate_key_diag(&assignment_text, &entry.key, line_no, cursor.offset, first_line, base_column);
+                        }
+                        current_entries.push(entry);
+                    } else {
+                        let duplicate: int = find_entry_index(&globals, &entry.key);
+                        if duplicate >= 0 {
+                            let first_line: uint = globals[duplicate].line;
+                            return duplicate_key_diag(&assignment_text, &entry.key, line_no, cursor.offset, first_line, base_column);
+                        }
+                        globals.push(entry);
+                    }
+                }
+                err => {
+                    return err;
+                }
+            };
+        }
+
+        cursor.offset = advance_offset(cursor.offset, &raw_line);
+        cursor.line = cursor.line + 1:uint;
+        i = i + 1;
+    }
+
+    if in_section {
+        sections.push(IniSection { name = current_name, entries = current_entries });
+    }
+
+    return Success(IniDocument { globals = globals, sections = sections });
+}

@@ -1,0 +1,5 @@
+ini ok
+globals=0
+sections=1
+entries=2
+exit_status=0
