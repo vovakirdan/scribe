@@ -1,0 +1,152 @@
+import ../common::format_diag;
+import ../toml::{parse_toml, toml_entry_count, toml_get_global, toml_get};
+
+fn fail(msg: string) -> int {
+    print("FAIL: " + msg);
+    return 1;
+}
+
+fn expect_ok(input: &string, globals: uint, tables: uint, entries: uint) -> int {
+    let parsed = parse_toml(input);
+    return compare parsed {
+        Success(doc) => {
+            if doc.globals.__len() != globals {
+                ret fail("unexpected globals count");
+            }
+            if doc.tables.__len() != tables {
+                ret fail("unexpected tables count");
+            }
+            if toml_entry_count(&doc) != entries {
+                ret fail("unexpected entries count");
+            }
+            ret 0;
+        }
+        err => {
+            print("unexpected parse error: " + format_diag(&err));
+            ret 1;
+        }
+    };
+}
+
+fn expect_err(input: &string, needle: string, line: uint, column: uint) -> int {
+    let parsed = parse_toml(input);
+    return compare parsed {
+        Success(_) => fail("expected parse error");
+        err => {
+            if !err.message.contains(needle) {
+                ret fail("unexpected error message: " + err.message);
+            }
+            if err.line != line {
+                ret fail("unexpected error line");
+            }
+            if err.column != column {
+                ret fail("unexpected error column");
+            }
+            ret 0;
+        }
+    };
+}
+
+fn expect_global(input: &string, key: string, expected: string) -> int {
+    let parsed = parse_toml(input);
+    return compare parsed {
+        Success(doc) => {
+            ret compare toml_get_global(&doc, &key) {
+                Some(value) => {
+                    if value != expected {
+                        ret fail("unexpected global value for " + key);
+                    }
+                    ret 0;
+                }
+                nothing => {
+                    ret fail("missing global value for " + key);
+                }
+            };
+        }
+        err => {
+            print("unexpected parse error: " + format_diag(&err));
+            ret 1;
+        }
+    };
+}
+
+fn expect_table_value(input: &string, table: string, key: string, expected: string) -> int {
+    let parsed = parse_toml(input);
+    return compare parsed {
+        Success(doc) => {
+            ret compare toml_get(&doc, &table, &key) {
+                Some(value) => {
+                    if value != expected {
+                        ret fail("unexpected table value for " + table + "." + key);
+                    }
+                    ret 0;
+                }
+                nothing => {
+                    ret fail("missing table value for " + table + "." + key);
+                }
+            };
+        }
+        err => {
+            print("unexpected parse error: " + format_diag(&err));
+            ret 1;
+        }
+    };
+}
+
+@entrypoint
+fn main() -> int {
+    let ok_input: string =
+        "title = \"scribe\" # inline comment\n" +
+        "enabled = true\n" +
+        "[server]\n" +
+        "host = \"localhost\"\n" +
+        "port = 8080\n" +
+        "escaped = \"a \\\"quote\\\"\"\n";
+    if expect_ok(&ok_input, 2:uint, 1:uint, 5:uint) != 0 {
+        return 1;
+    }
+    if expect_global(&ok_input, "title", "scribe") != 0 {
+        return 2;
+    }
+    if expect_table_value(&ok_input, "server", "escaped", "a \"quote\"") != 0 {
+        return 3;
+    }
+
+    let multiline: string =
+        "[project]\n" +
+        "authors = [\n" +
+        "    { name = \"A\", email = \"a@example.com\" }\n" +
+        "]\n" +
+        "description = \"\"\"\n" +
+        "hello\n" +
+        "\"\"\"\n";
+    if expect_ok(&multiline, 0:uint, 1:uint, 2:uint) != 0 {
+        return 4;
+    }
+    if expect_table_value(&multiline, "project", "authors", "[\n{ name = \"A\", email = \"a@example.com\" }\n]") != 0 {
+        return 5;
+    }
+
+    let dup_global: string =
+        "title = one\n" +
+        "title = two\n";
+    if expect_err(&dup_global, "duplicate key", 2:uint, 1:uint) != 0 {
+        return 6;
+    }
+
+    let dup_table: string =
+        "[server]\n" +
+        "host = localhost\n" +
+        "  [server]\n";
+    if expect_err(&dup_table, "duplicate table", 3:uint, 4:uint) != 0 {
+        return 7;
+    }
+
+    let array_table: string = "[[server]]\n";
+    if expect_err(&array_table, "array tables are not supported", 1:uint, 1:uint) != 0 {
+        return 8;
+    }
+
+    print("toml smoke ok");
+    return 0;
+}

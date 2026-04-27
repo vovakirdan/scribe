@@ -1,0 +1,193 @@
+pragma module;
+
+fn push_current_table(tables: &mut TomlTable[], current_name: string, current_entries: Entry[]) -> nothing {
+    tables.push(TomlTable { name = current_name, entries = current_entries });
+    return nothing;
+}
+
+fn multiline_mode(value: &string) -> int {
+    if value.starts_with("[") && !value.ends_with("]") {
+        return 1;
+    }
+    if value.starts_with("\"\"\"") {
+        if value.__len() == 3:uint || !value.ends_with("\"\"\"") {
+            return 2;
+        }
+    }
+    if value.starts_with("'''") {
+        if value.__len() == 3:uint || !value.ends_with("'''") {
+            return 3;
+        }
+    }
+    return 0;
+}
+
+fn multiline_closed(trimmed: &string, mode: int) -> bool {
+    if mode == 1 {
+        return trimmed.ends_with("]");
+    }
+    if mode == 2 {
+        return trimmed.contains("\"\"\"");
+    }
+    if mode == 3 {
+        return trimmed.contains("'''");
+    }
+    return false;
+}
+
+pub fn parse_toml(input: &string) -> Erring<TomlDocument, ParseDiag> {
+    let mut cursor: Cursor = cursor_new(input);
+    let lines: string[] = input.split("\n");
+    let mut globals: Entry[] = [];
+    let mut tables: TomlTable[] = [];
+    let mut seen_tables: Entry[] = [];
+    let mut current_name: string = "";
+    let mut current_entries: Entry[] = [];
+    let mut in_table: bool = false;
+    let mut pending_mode: int = 0;
+    let mut pending_key: string = "";
+    let mut pending_value: string = "";
+    let mut pending_line: uint = 0:uint;
+    let mut pending_in_table: bool = false;
+    let mut i: int = 0;
+
+    while i < (lines.__len() to int) {
+        let raw_line: string = normalize_line(lines[i]);
+        let content: string = strip_env_comment(&raw_line);
+        let content_start: int = first_non_space_index(&content, 0);
+        let trimmed: string = content.trim();
+        let line_no: uint = cursor.line;
+
+        if pending_mode != 0 {
+            pending_value = pending_value + "\n" + trimmed;
+            if multiline_closed(&trimmed, pending_mode) {
+                let entry: Entry = Entry { key = pending_key, value = pending_value, line = pending_line };
+                if pending_in_table {
+                    current_entries.push(entry);
+                } else {
+                    globals.push(entry);
+                }
+                pending_key = "";
+                pending_value = "";
+                pending_line = 0:uint;
+                pending_mode = 0;
+            }
+            cursor.offset = advance_offset(cursor.offset, &raw_line);
+            cursor.line = cursor.line + 1:uint;
+            i = i + 1;
+            continue;
+        }
+
+        if trimmed == "" {
+            cursor.offset = advance_offset(cursor.offset, &raw_line);
+            cursor.line = cursor.line + 1:uint;
+            i = i + 1;
+            continue;
+        }
+
+        if trimmed.starts_with("[[") {
+            let column: uint = (content_start + 1) to uint;
+            return parse_error("array tables are not supported", line_no, column, cursor.offset + (content_start to uint));
+        }
+
+        if trimmed.starts_with("[") {
+            if !trimmed.ends_with("]") {
+                let column: uint = (content_start + 1) to uint;
+                return parse_error("unterminated table header", line_no, column, cursor.offset + (content_start to uint));
+            }
+            let name_text: string = trimmed[[1..(trimmed.__len() to int) - 1]].trim();
+            if name_text == "" {
+                let column: uint = (content_start + 2) to uint;
+                return parse_error("empty table name", line_no, column, cursor.offset + ((content_start + 1) to uint));
+            }
+            let duplicate_table: int = find_entry_index(&seen_tables, &name_text);
+            if duplicate_table >= 0 {
+                let column: uint = (content_start + 2) to uint;
+                let first_line: uint = seen_tables[duplicate_table].line;
+                return parse_error("duplicate table '" + name_text + "' (first seen at line " + (first_line to string) + ")", line_no, column, cursor.offset + ((content_start + 1) to uint));
+            }
+            if in_table {
+                push_current_table(&mut tables, current_name, current_entries);
+                current_entries = [];
+            }
+            seen_tables.push(Entry { key = name_text.__clone(), value = "", line = line_no });
+            current_name = name_text;
+            in_table = true;
+        } else {
+            let assignment_text: string = content[[content_start..(content.__len() to int)]];
+            let base_column: uint = (content_start + 1) to uint;
+            let eq_idx: int = assignment_text.find("=");
+            if eq_idx < 0 {
+                return parse_error("expected key=value assignment", line_no, base_column, cursor.offset + (content_start to uint));
+            }
+            let key_raw: string = assignment_text[[0..eq_idx]];
+            let key: string = key_raw.trim();
+            if key == "" {
+                return parse_error("expected key before '='", line_no, base_column, cursor.offset + (content_start to uint));
+            }
+            let value_raw: string = assignment_text[[eq_idx + 1..(assignment_text.__len() to int)]].trim();
+            let mode: int = multiline_mode(&value_raw);
+            if mode != 0 {
+                if in_table {
+                    let duplicate: int = find_entry_index(&current_entries, &key);
+                    if duplicate >= 0 {
+                        let first_line: uint = current_entries[duplicate].line;
+                        return duplicate_key_diag(&assignment_text, &key, line_no, cursor.offset, first_line, base_column);
+                    }
+                } else {
+                    let duplicate: int = find_entry_index(&globals, &key);
+                    if duplicate >= 0 {
+                        let first_line: uint = globals[duplicate].line;
+                        return duplicate_key_diag(&assignment_text, &key, line_no, cursor.offset, first_line, base_column);
+                    }
+                }
+                pending_mode = mode;
+                pending_key = key;
+                pending_value = value_raw;
+                pending_line = line_no;
+                pending_in_table = in_table;
+                cursor.offset = advance_offset(cursor.offset, &raw_line);
+                cursor.line = cursor.line + 1:uint;
+                i = i + 1;
+                continue;
+            }
+            let entry_res = parse_assignment_at(&assignment_text, line_no, cursor.offset, base_column);
+            compare entry_res {
+                Success(entry) => {
+                    if in_table {
+                        let duplicate: int = find_entry_index(&current_entries, &entry.key);
+                        if duplicate >= 0 {
+                            let first_line: uint = current_entries[duplicate].line;
+                            return duplicate_key_diag(&assignment_text, &entry.key, line_no, cursor.offset, first_line, base_column);
+                        }
+                        current_entries.push(entry);
+                    } else {
+                        let duplicate: int = find_entry_index(&globals, &entry.key);
+                        if duplicate >= 0 {
+                            let first_line: uint = globals[duplicate].line;
+                            return duplicate_key_diag(&assignment_text, &entry.key, line_no, cursor.offset, first_line, base_column);
+                        }
+                        globals.push(entry);
+                    }
+                }
+                err => {
+                    return err;
+                }
+            };
+        }
+
+        cursor.offset = advance_offset(cursor.offset, &raw_line);
+        cursor.line = cursor.line + 1:uint;
+        i = i + 1;
+    }
+
+    if in_table {
+        push_current_table(&mut tables, current_name, current_entries);
+    }
+
+    if pending_mode != 0 {
+        return parse_error("unterminated multiline value", pending_line, 1:uint, cursor.offset);
+    }
+
+    return Success(TomlDocument { globals = globals, tables = tables });
+}

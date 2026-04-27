@@ -41,11 +41,29 @@ run_case() {
     env_invalid)
       (cd "$root" && "$bin" run . -- env "$root/testdata/inputs/invalid.env")
       ;;
+    toml_basic)
+      (cd "$root" && "$bin" run . -- toml "$root/testdata/inputs/basic.toml")
+      ;;
+    toml_duplicate)
+      (cd "$root" && "$bin" run . -- toml "$root/testdata/inputs/duplicate.toml")
+      ;;
+    toml_duplicate_table)
+      (cd "$root" && "$bin" run . -- toml "$root/testdata/inputs/duplicate_table.toml")
+      ;;
+    toml_array_table)
+      (cd "$root" && "$bin" run . -- toml "$root/testdata/inputs/array_table.toml")
+      ;;
+    toml_multiline)
+      (cd "$root" && "$bin" run . -- toml "$root/testdata/inputs/multiline.toml")
+      ;;
     ini_smoke)
       (cd "$root/.." && "$bin" run scribe/examples/ini_smoke.sg)
       ;;
     env_smoke)
       (cd "$root/.." && "$bin" run scribe/examples/env_smoke.sg)
+      ;;
+    toml_smoke)
+      (cd "$root/.." && "$bin" run scribe/examples/toml_smoke.sg)
       ;;
     *)
       echo "unknown snapshot case: $name"
@@ -65,8 +83,14 @@ cases=(
   env_duplicate
   env_inline
   env_invalid
+  toml_basic
+  toml_duplicate
+  toml_duplicate_table
+  toml_array_table
+  toml_multiline
   ini_smoke
   env_smoke
+  toml_smoke
 )
 
 for name in "${cases[@]}"; do

@@ -1,0 +1,5 @@
+toml ok
+globals=2
+tables=1
+entries=5
+exit_status=0

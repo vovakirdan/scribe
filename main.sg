@@ -1,6 +1,7 @@
 import ./common::format_diag;
 import ./ini::{parse_ini, ini_entry_count};
 import ./env::{parse_env, env_entry_count};
+import ./toml::{parse_toml, toml_entry_count};
 import stdlib/fs;
 
 fn version() -> string {
@@ -44,9 +45,36 @@ fn run_env(path: &string) -> int {
                     print("entries=" + (env_entry_count(&doc) to string));
                     let mut i: int = 0;
                     while i < (doc.entries.__len() to int) {
-                        print(doc.entries[i].key + "=" + doc.entries[i].value);
+                        let entry = &doc.entries[i];
+                        print(entry.key + "=" + entry.value);
                         i = i + 1;
                     }
+                    ret 0;
+                }
+                err => {
+                    print(format_diag(&err));
+                    ret err.code to int;
+                }
+            };
+        }
+        err => {
+            print("fs error: " + err.message);
+            ret err.code to int;
+        }
+    };
+}
+
+fn run_toml(path: &string) -> int {
+    let source_res = fs.read_to_string(path.__clone());
+    return compare source_res {
+        Success(text) => {
+            let parsed = parse_toml(&text);
+            ret compare parsed {
+                Success(doc) => {
+                    print("toml ok");
+                    print("globals=" + (doc.globals.__len() to string));
+                    print("tables=" + (doc.tables.__len() to string));
+                    print("entries=" + (toml_entry_count(&doc) to string));
                     ret 0;
                 }
                 err => {
@@ -68,12 +96,14 @@ fn main(mode: string = "about", path: string = "") -> int {
         print("scribe " + version());
         print("usage: surge run . -- ini <path>");
         print("usage: surge run . -- env <path>");
+        print("usage: surge run . -- toml <path>");
         return 0;
     }
     if path == "" {
         print("missing path");
         print("usage: surge run . -- ini <path>");
         print("usage: surge run . -- env <path>");
+        print("usage: surge run . -- toml <path>");
         return 64;
     }
     if mode == "ini" {
@@ -82,9 +112,13 @@ fn main(mode: string = "about", path: string = "") -> int {
     if mode == "env" {
         return run_env(&path);
     }
+    if mode == "toml" {
+        return run_toml(&path);
+    }
     print("unknown mode: " + mode);
     print("scribe " + version());
     print("usage: surge run . -- ini <path>");
     print("usage: surge run . -- env <path>");
+    print("usage: surge run . -- toml <path>");
     return 64;
 }

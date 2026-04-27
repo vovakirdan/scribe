@@ -1,0 +1,2 @@
+toml smoke ok
+exit_status=0

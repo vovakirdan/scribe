@@ -221,19 +221,13 @@ pub fn parse_assignment_at(raw: &string, line: uint, line_offset: uint, base_col
     }
     let value_start: int = first_non_space(raw, eq_idx + 1);
     let value_raw: string = raw[[eq_idx + 1..length]].trim();
-    if value_start < length {
-        if raw[value_start] == 34:uint32 {
-            if !has_unescaped_suffix_quote(&value_raw, 34:uint32) {
-                let column: uint = local_column(base_column, value_start);
-                return parse_error("unterminated double-quoted value", line, column, line_column_to_offset(line_offset, column));
-            }
-        }
-        if raw[value_start] == 39:uint32 {
-            if !has_unescaped_suffix_quote(&value_raw, 39:uint32) {
-                let column: uint = local_column(base_column, value_start);
-                return parse_error("unterminated single-quoted value", line, column, line_column_to_offset(line_offset, column));
-            }
-        }
+    if value_start < length && raw[value_start] == 34:uint32 && !has_unescaped_suffix_quote(&value_raw, 34:uint32) {
+        let column: uint = local_column(base_column, value_start);
+        return parse_error("unterminated double-quoted value", line, column, line_column_to_offset(line_offset, column));
+    }
+    if value_start < length && raw[value_start] == 39:uint32 && !has_unescaped_suffix_quote(&value_raw, 39:uint32) {
+        let column: uint = local_column(base_column, value_start);
+        return parse_error("unterminated single-quoted value", line, column, line_column_to_offset(line_offset, column));
     }
     let value: string = strip_matching_quotes(&value_raw);
     return Success(Entry { key = key, value = value, line = line });

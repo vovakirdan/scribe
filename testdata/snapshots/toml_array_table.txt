@@ -1,0 +1,2 @@
+array tables are not supported at 1:1
+exit_status=1

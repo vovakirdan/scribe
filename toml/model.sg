@@ -1,0 +1,44 @@
+pragma module;
+
+pub type TomlTable = {
+    name: string,
+    entries: Entry[],
+};
+
+pub type TomlDocument = {
+    globals: Entry[],
+    tables: TomlTable[],
+};
+
+pub fn toml_entry_count(doc: &TomlDocument) -> uint {
+    let mut total: uint = doc.globals.__len();
+    let mut i: int = 0;
+    while i < (doc.tables.__len() to int) {
+        total = total + doc.tables[i].entries.__len();
+        i = i + 1;
+    }
+    return total;
+}
+
+pub fn toml_get_global(doc: &TomlDocument, key: &string) -> Option<string> {
+    return entry_value(doc.globals, key);
+}
+
+pub fn toml_table_index(doc: &TomlDocument, name: &string) -> int {
+    let mut i: int = 0;
+    while i < (doc.tables.__len() to int) {
+        if doc.tables[i].name == *name {
+            return i;
+        }
+        i = i + 1;
+    }
+    return -1;
+}
+
+pub fn toml_get(doc: &TomlDocument, table: &string, key: &string) -> Option<string> {
+    let table_idx: int = toml_table_index(doc, table);
+    if table_idx < 0 {
+        return nothing;
+    }
+    return entry_value(doc.tables[table_idx].entries, key);
+}

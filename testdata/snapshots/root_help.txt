@@ -1,4 +1,5 @@
 scribe 0.1.0
 usage: surge run . -- ini <path>
 usage: surge run . -- env <path>
+usage: surge run . -- toml <path>
 exit_status=0

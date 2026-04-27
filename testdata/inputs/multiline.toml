@@ -1,0 +1,7 @@
+[project]
+authors = [
+    { name = "A", email = "a@example.com" }
+]
+description = """
+hello
+"""
